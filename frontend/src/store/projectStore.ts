@@ -52,7 +52,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       const project = await ProjectAPI.getProject(id);
       set({ project, isLoading: false });
     } catch (error: any) {
-      set({ error: error.message, isLoading: false });
+      set({ error: error.message || 'Failed to load project', isLoading: false });
     }
   },
 
@@ -65,7 +65,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       await ProjectAPI.saveProject(project);
       set({ isLoading: false });
     } catch (error: any) {
-      set({ error: error.message, isLoading: false });
+      set({ error: error.message || 'Failed to save project', isLoading: false });
     }
   },
 

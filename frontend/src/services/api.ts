@@ -32,6 +32,29 @@ export const ProjectAPI = {
   },
 
   /**
+   * Get a list of all projects.
+   */
+  listProjects: async (): Promise<Project[]> => {
+    const response = await fetch(`${API_BASE_URL}/projects`);
+    if (!response.ok) {
+      throw new Error(`Failed to fetch projects list: ${response.statusText}`);
+    }
+    return response.json();
+  },
+
+  /**
+   * Delete a project.
+   */
+  deleteProject: async (projectId: string): Promise<void> => {
+    const response = await fetch(`${API_BASE_URL}/projects/${projectId}`, {
+      method: 'DELETE',
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to delete project: ${response.statusText}`);
+    }
+  },
+
+  /**
    * Start rendering a project.
    */
   startRender: async (projectId: string): Promise<{ job_id: string; status: string }> => {
@@ -53,29 +76,6 @@ export const ProjectAPI = {
       throw new Error(`Failed to get render status: ${response.statusText}`);
     }
     return response.json();
-  },
-
-  /**
-   * Get a list of all projects.
-   */
-  listProjects: async (): Promise<Project[]> => {
-    const response = await fetch(`${API_BASE_URL}/projects`);
-    if (!response.ok) {
-      throw new Error(`Failed to fetch projects list: ${response.statusText}`);
-    }
-    return response.json();
-  },
-
-  /**
-   * Delete a project.
-   */
-  deleteProject: async (projectId: string): Promise<void> => {
-    const response = await fetch(`${API_BASE_URL}/projects/${projectId}`, {
-      method: 'DELETE',
-    });
-    if (!response.ok) {
-      throw new Error(`Failed to delete project: ${response.statusText}`);
-    }
   },
 
   /**
