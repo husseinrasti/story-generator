@@ -26,6 +26,7 @@ export interface Media {
   source: string; // File path or URL
   trim_start?: number; // In seconds
   trim_end?: number; // In seconds
+  duration?: number; // In seconds
 }
 
 export interface Part {

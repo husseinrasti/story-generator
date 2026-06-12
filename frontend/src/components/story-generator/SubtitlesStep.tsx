@@ -66,6 +66,18 @@ export function SubtitlesStep({ onBack, onContinue }: SubtitlesStepProps) {
   const currentStyle = project.subtitle_style;
 
   const activeOption = STYLE_OPTIONS.find(opt => opt.id === currentStyle) || STYLE_OPTIONS[0];
+  const firstPart = project.parts[0];
+
+  const getPreviewUrl = (p: any) => {
+    if (!p) return '';
+    const key = `${project.ratio}-${project.subtitle_style}-${project.audio_settings.voice_preset}-${project.audio_settings.speed}-${p.layout}-${p.narration_text || ''}-${p.motion_effect}-${p.duration || 3}-${p.media_a.source}-${p.media_a.trim_start || 0}-${p.media_a.trim_end || ''}-${p.media_b?.source || ''}-${p.media_b?.trim_start || 0}-${p.media_b?.trim_end || ''}-${project.audio_settings.bg_music?.path || ''}-${project.audio_settings.bg_music?.volume || 0}`;
+    let hash = 0;
+    for (let i = 0; i < key.length; i++) {
+      hash = (hash << 5) - hash + key.charCodeAt(i);
+      hash |= 0;
+    }
+    return `http://localhost:8000/api/v1/projects/${project.id}/parts/${p.id}/preview?t=${hash}`;
+  };
 
   return (
     <div className="max-w-xl mx-auto py-10 px-4 w-full animate-in fade-in duration-300">
@@ -79,18 +91,21 @@ export function SubtitlesStep({ onBack, onContinue }: SubtitlesStepProps) {
         {/* Large Preview Player */}
         <div className="space-y-2">
           <Label className="text-xs font-semibold text-neutral-400 uppercase tracking-wider">Visual Preview</Label>
-          <div className="aspect-video bg-neutral-950 rounded-2xl shadow-sm border border-neutral-200 relative overflow-hidden flex flex-col justify-end items-center pb-6">
-            {/* Background mockup picture */}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/10 flex items-center justify-center pointer-events-none">
-              <span className="text-xs text-white/25 font-medium tracking-widest uppercase">Video Frame</span>
-            </div>
-            
-            {/* Subtitle overlay container */}
-            <div className="transition-all duration-300 flex justify-center w-full z-10">
-              <span className={activeOption.cssClass}>
-                {activeOption.previewText}
-              </span>
-            </div>
+          <div className="aspect-video bg-neutral-950 rounded-2xl shadow-sm border border-neutral-200 relative overflow-hidden flex flex-col justify-center items-center">
+            {firstPart ? (
+              <video 
+                key={getPreviewUrl(firstPart)}
+                src={getPreviewUrl(firstPart)} 
+                controls 
+                preload="metadata"
+                className="w-full h-full object-contain"
+              />
+            ) : (
+              <div className="flex flex-col items-center justify-center text-center p-6 space-y-2">
+                <span className="text-xs text-white/25 font-medium tracking-widest uppercase">No video frames created</span>
+                <span className="text-[11px] text-neutral-500">Add scenes in Step 1 to preview subtitle styling.</span>
+              </div>
+            )}
           </div>
         </div>
 

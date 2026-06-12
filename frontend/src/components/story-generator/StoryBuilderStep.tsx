@@ -25,7 +25,7 @@ export function StoryBuilderStep({ onEditPart, onContinue }: StoryBuilderStepPro
       media_a: { type: 'Image', source: '' },
       layout: 'Single',
       motion_effect: 'Auto',
-      duration: 5
+      duration: 3
     };
     addPart(newPart);
     onEditPart(newPart.id);
@@ -125,7 +125,7 @@ export function StoryBuilderStep({ onEditPart, onContinue }: StoryBuilderStepPro
                     {/* Duration & Actions */}
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="text-xs text-neutral-400 font-medium pr-1">
-                        {part.narration_text ? '~ TTS' : `${part.duration || 5}s`}
+                        {part.narration_text ? '~ TTS' : `${part.duration || 3}s`}
                       </span>
                       
                       <Button 

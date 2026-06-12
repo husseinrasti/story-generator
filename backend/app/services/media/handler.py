@@ -17,11 +17,58 @@ class MediaHandler:
         
     @staticmethod
     def determine_media_type(file_path: Path) -> MediaType:
-        if MediaHandler.is_valid_image(file_path):
+        import subprocess
+        import json
+        
+        # 1. Guess by extension/mime type first
+        mime, _ = mimetypes.guess_type(str(file_path))
+        if mime:
+            if mime.startswith("image/"):
+                return MediaType.IMAGE
+            if mime.startswith("video/"):
+                return MediaType.VIDEO
+                
+        # 2. Run ffprobe to check streams and codec types
+        try:
+            cmd = [
+                "ffprobe",
+                "-v", "error",
+                "-show_entries", "stream=codec_type,codec_name",
+                "-of", "json",
+                str(file_path)
+            ]
+            result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True)
+            info = json.loads(result.stdout)
+            streams = info.get("streams", [])
+            
+            video_streams = [s for s in streams if s.get("codec_type") == "video"]
+            audio_streams = [s for s in streams if s.get("codec_type") == "audio"]
+            
+            if video_streams:
+                codec = video_streams[0].get("codec_name", "").lower()
+                # Image formats processed by ffprobe can show video stream with jpeg/png/webp codec
+                if codec in ["png", "mjpeg", "jpeg", "jpg", "webp", "bmp", "tiff", "gif"]:
+                    if not audio_streams:
+                        # Double-check duration
+                        try:
+                            from app.services.media.ffprobe_utils import FFprobeUtils
+                            dur = FFprobeUtils.get_duration(file_path)
+                            if dur <= 0:
+                                return MediaType.IMAGE
+                        except Exception:
+                            return MediaType.IMAGE
+                return MediaType.VIDEO
+        except Exception:
+            pass
+            
+        # 3. Last fallback: common extensions
+        ext = file_path.suffix.lower()
+        if ext in [".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tiff", ".svg"]:
             return MediaType.IMAGE
-        if MediaHandler.is_valid_video(file_path):
+        if ext in [".mp4", ".mov", ".avi", ".webm", ".mkv", ".m4v"]:
             return MediaType.VIDEO
-        raise ValueError(f"Unsupported media type for file: {file_path}")
+            
+        raise ValueError(f"Could not determine media type for file: {file_path}")
 
     @staticmethod
     def import_local_file(source_path: str, project_media_dir: Path) -> Path:

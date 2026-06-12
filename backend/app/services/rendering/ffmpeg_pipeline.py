@@ -1,7 +1,8 @@
 import ffmpeg
 from pathlib import Path
 from typing import Optional, Tuple
-from app.models.project import MotionEffect, Ratio
+from app.models.project import MotionEffect, Ratio, Part, MediaType, LayoutType
+from app.services.media.ffprobe_utils import FFprobeUtils
 
 class FFmpegPipeline:
     
@@ -28,37 +29,86 @@ class FFmpegPipeline:
         return stream
 
     @staticmethod
-    def process_media(input_path: Path, output_path: Path, target_ratio: Ratio, duration: float, 
-                      is_video: bool, trim_start: Optional[float] = None, motion: MotionEffect = MotionEffect.NONE):
+    def process_media(part: Part, project_dir: Path, output_path: Path, target_ratio: Ratio, duration: float):
         """
-        Processes a single media file (scale, crop/pad, trim, motion, loop/freeze) and exports an intermediate video segment.
+        Processes a single part's media configuration (Single or Split layouts),
+        applying scaling, cropping, trimming, looping, motion effects,
+        and saves an intermediate video segment.
         """
         width, height = FFmpegPipeline.RATIO_MAP[target_ratio]
         
-        if is_video:
-            kwargs = {}
-            if trim_start is not None:
-                kwargs['ss'] = trim_start
-            stream = ffmpeg.input(str(input_path), **kwargs)
-            v_stream = stream.video
+        def get_media_path(source: Optional[str]) -> Optional[Path]:
+            if not source or not source.strip():
+                return None
+            p = Path(source.strip())
+            if p.exists() and p.is_file():
+                return p
+            p2 = project_dir / "media" / p.name
+            if p2.exists() and p2.is_file():
+                return p2
+            return p
+
+        def process_media_item(media, w: int, h: int) -> any:
+            path = get_media_path(media.source if media else None)
+            if not path or not path.exists():
+                # Fallback to black color frame
+                return ffmpeg.input(f"color=c=black:s={w}x{h}", f="lavfi", t=duration).video
             
-            # Scale and crop to fit target ratio
-            v_stream = v_stream.filter("scale", width, height, force_original_aspect_ratio="increase")
-            v_stream = v_stream.filter("crop", width, height)
-            
-            # Force duration (Rule 1 & 2 freeze frame handling)
-            # tpad stops the stream and repeats the last frame if the duration is longer than the video
-            v_stream = v_stream.filter("tpad", stop_mode="clone", stop_duration=duration)
-            v_stream = v_stream.trim(duration=duration).setpts("PTS-STARTPTS")
-            
+            if media.type == MediaType.VIDEO:
+                # Get duration
+                orig_dur = 0.0
+                try:
+                    orig_dur = FFprobeUtils.get_duration(path)
+                except Exception:
+                    pass
+                
+                trim_start = media.trim_start or 0.0
+                trim_end = media.trim_end or orig_dur
+                trimmed_duration = trim_end - trim_start if (trim_end > trim_start) else orig_dur - trim_start
+                if trimmed_duration <= 0:
+                    trimmed_duration = duration
+                
+                input_args = {}
+                if trim_start > 0:
+                    input_args["ss"] = trim_start
+                if media.trim_end is not None:
+                    input_args["to"] = media.trim_end
+                
+                if duration > trimmed_duration:
+                    input_args["stream_loop"] = -1
+                
+                stream = ffmpeg.input(str(path), **input_args)
+                v = stream.video
+                v = v.filter("scale", w, h, force_original_aspect_ratio="increase")
+                v = v.filter("crop", w, h)
+                v = v.filter("tpad", stop_mode="clone", stop_duration=duration)
+                v = v.trim(duration=duration).setpts("PTS-STARTPTS")
+            else:
+                # Image
+                stream = ffmpeg.input(str(path), loop=1, t=duration)
+                v = stream.video
+                v = v.filter("scale", w, h, force_original_aspect_ratio="increase")
+                v = v.filter("crop", w, h)
+                v = FFmpegPipeline._apply_motion(v, part.motion_effect, w, h)
+                v = v.trim(duration=duration).setpts("PTS-STARTPTS")
+            return v
+
+        # Determine layout
+        if part.layout == LayoutType.SINGLE or not part.media_b:
+            v_stream = process_media_item(part.media_a, width, height)
         else:
-            # Image handling
-            stream = ffmpeg.input(str(input_path), loop=1, t=duration)
-            v_stream = stream.video
-            v_stream = v_stream.filter("scale", width, height, force_original_aspect_ratio="increase")
-            v_stream = v_stream.filter("crop", width, height)
-            v_stream = FFmpegPipeline._apply_motion(v_stream, motion, width, height)
+            # Split Layout
+            h1 = height // 2
+            h2 = height - h1
             
+            v_a = process_media_item(part.media_a, width, h1)
+            v_b = process_media_item(part.media_b, width, h2)
+            
+            if part.layout == LayoutType.MEDIA_A_TOP:
+                v_stream = ffmpeg.filter([v_a, v_b], 'vstack', inputs=2)
+            else: # MEDIA_B_TOP
+                v_stream = ffmpeg.filter([v_b, v_a], 'vstack', inputs=2)
+
         # Ensure standard framerate and pixel format
         v_stream = v_stream.filter("fps", fps=30, round="up").filter("format", "yuv420p")
         
@@ -86,20 +136,20 @@ class FFmpegPipeline:
         return output_path
 
     @staticmethod
-    def mix_audio(video_path: Path, bg_music_path: Optional[Path], narration_paths: list[Tuple[float, Path]], output_path: Path):
+    def mix_audio(video_path: Path, bg_music_path: Optional[Path], narration_paths: list[Tuple[float, Path]], 
+                  output_path: Path, ass_subtitle_path: Optional[Path] = None):
         """
-        Mixes background music and narrations into the final video.
-        narration_paths is a list of (start_time_in_seconds, path_to_audio)
+        Mixes background music and narrations into the final video, and burns subtitles if ASS path is provided.
         """
-        # For MVP, if there's no audio to mix, just copy
-        if not bg_music_path and not narration_paths:
-            import shutil
-            shutil.copy2(video_path, output_path)
-            return output_path
-
         main_input = ffmpeg.input(str(video_path))
         v_stream = main_input.video
         
+        # Burn subtitles if exists
+        should_reencode = False
+        if ass_subtitle_path and ass_subtitle_path.exists():
+            v_stream = v_stream.filter("subtitles", str(ass_subtitle_path))
+            should_reencode = True
+            
         audio_inputs = []
         
         # Mix background music
@@ -119,10 +169,20 @@ class FFmpegPipeline:
             audio_inputs.append(n_input)
             
         if audio_inputs:
+            # We mix silent audio from original video too to keep length
+            v_audio = main_input.audio
+            audio_inputs.insert(0, v_audio)
             a_stream = ffmpeg.filter(audio_inputs, "amix", inputs=len(audio_inputs), duration="first")
-            out = ffmpeg.output(v_stream, a_stream, str(output_path), vcodec="copy", acodec="aac")
+            vcodec = "libx264" if should_reencode else "copy"
+            out = ffmpeg.output(v_stream, a_stream, str(output_path), vcodec=vcodec, acodec="aac")
         else:
-            out = ffmpeg.output(v_stream, str(output_path), vcodec="copy", acodec="copy")
+            if should_reencode:
+                v_audio = main_input.audio
+                out = ffmpeg.output(v_stream, v_audio, str(output_path), vcodec="libx264", acodec="aac")
+            else:
+                import shutil
+                shutil.copy2(video_path, output_path)
+                return output_path
             
         out.run(overwrite_output=True, quiet=True)
         return output_path

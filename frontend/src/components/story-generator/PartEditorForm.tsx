@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Image as ImageIcon, Video, Wand2, ArrowLeft, Loader2, RefreshCw } from 'lucide-react';
+import { Image as ImageIcon, Video, Wand2, ArrowLeft, Loader2, RefreshCw, UploadCloud } from 'lucide-react';
 import { MediaType, LayoutType, MotionEffect, Part } from '../../../../shared/types';
 
 interface PartEditorFormProps {
@@ -23,6 +23,10 @@ export function PartEditorForm({ partId, onBack }: PartEditorFormProps) {
   
   const [downloadingA, setDownloadingA] = useState(false);
   const [downloadingB, setDownloadingB] = useState(false);
+  const [uploadingA, setUploadingA] = useState(false);
+  const [uploadingB, setUploadingB] = useState(false);
+  const [urlInputA, setUrlInputA] = useState('');
+  const [urlInputB, setUrlInputB] = useState('');
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
   if (!project) return null;
@@ -44,30 +48,66 @@ export function PartEditorForm({ partId, onBack }: PartEditorFormProps) {
     });
   };
 
-  const handleDownload = async (target: 'media_a' | 'media_b') => {
-    const mediaObj = part[target];
-    if (!mediaObj || !mediaObj.source.trim().startsWith('http')) return;
+  const handleUpload = async (target: 'media_a' | 'media_b', files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const file = files[0];
+    
+    if (target === 'media_a') setUploadingA(true);
+    else setUploadingB(true);
+    
+    setDownloadError(null);
+    try {
+      const res = await ProjectAPI.uploadMedia(project.id, file);
+      updatePart(part.id, {
+        [target]: {
+          type: res.type,
+          source: res.source,
+          duration: res.duration
+        }
+      });
+    } catch (err: any) {
+      console.error(err);
+      setDownloadError(err.message || 'Failed to upload media file');
+    } finally {
+      if (target === 'media_a') setUploadingA(false);
+      else setUploadingB(false);
+    }
+  };
+
+  const handleDownload = async (target: 'media_a' | 'media_b', url: string) => {
+    if (!url || !url.trim().startsWith('http')) return;
     
     if (target === 'media_a') setDownloadingA(true);
     else setDownloadingB(true);
     
     setDownloadError(null);
     try {
-      const res = await ProjectAPI.downloadMedia(project.id, mediaObj.source.trim());
-      handleMediaChange(target, 'source', res.source);
-      handleMediaChange(target, 'type', res.type);
+      const res = await ProjectAPI.downloadMedia(project.id, url.trim());
+      updatePart(part.id, {
+        [target]: {
+          type: res.type,
+          source: res.source,
+          duration: res.duration
+        }
+      });
     } catch (err: any) {
       console.error(err);
       setDownloadError(err.message || 'Failed to download media asset');
     } finally {
-      setDownloadingA(false);
-      setDownloadingB(false);
+      if (target === 'media_a') setDownloadingA(false);
+      else setDownloadingB(false);
     }
   };
 
-  // Check if media files are downloadable URLs
-  const isUrlA = part.media_a.source.trim().startsWith('http');
-  const isUrlB = part.media_b?.source.trim().startsWith('http') || false;
+  const getPreviewUrl = (p: Part) => {
+    const key = `${project.ratio}-${project.subtitle_style}-${project.audio_settings.voice_preset}-${project.audio_settings.speed}-${p.layout}-${p.narration_text || ''}-${p.motion_effect}-${p.duration || 3}-${p.media_a.source}-${p.media_a.trim_start || 0}-${p.media_a.trim_end || ''}-${p.media_b?.source || ''}-${p.media_b?.trim_start || 0}-${p.media_b?.trim_end || ''}-${project.audio_settings.bg_music?.path || ''}-${project.audio_settings.bg_music?.volume || 0}`;
+    let hash = 0;
+    for (let i = 0; i < key.length; i++) {
+      hash = (hash << 5) - hash + key.charCodeAt(i);
+      hash |= 0;
+    }
+    return `http://localhost:8000/api/v1/projects/${project.id}/parts/${p.id}/preview?t=${hash}`;
+  };
 
   return (
     <div className="max-w-xl mx-auto py-8 px-4 w-full">
@@ -94,7 +134,7 @@ export function PartEditorForm({ partId, onBack }: PartEditorFormProps) {
             <h2 className="text-sm font-semibold text-neutral-800 uppercase tracking-wider">Media Settings</h2>
           </div>
           
-          <Card className="p-5 border-neutral-200 bg-white shadow-sm rounded-xl space-y-4">
+          <Card className="p-5 border-neutral-200 bg-white shadow-sm rounded-xl space-y-6">
             {/* Layout selector */}
             <div className="space-y-2">
               <Label className="text-xs font-semibold text-neutral-500 uppercase tracking-wider">Screen Layout</Label>
@@ -124,72 +164,104 @@ export function PartEditorForm({ partId, onBack }: PartEditorFormProps) {
             {/* Media A Card */}
             <div className="pt-4 border-t border-neutral-100 space-y-4">
               <h4 className="text-xs font-bold text-neutral-400 uppercase tracking-wider">Media A (Primary)</h4>
-              <div className="grid grid-cols-4 gap-3">
-                <div className="col-span-1 space-y-2">
-                  <Label className="text-[10px] font-bold text-neutral-500 uppercase">Type</Label>
-                  <Select 
-                    value={part.media_a.type} 
-                    onValueChange={(v) => handleMediaChange('media_a', 'type', v as MediaType)}
-                  >
-                    <SelectTrigger className="bg-neutral-50 border-neutral-200 text-neutral-800 rounded-lg text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="bg-white border-neutral-200 text-neutral-800">
-                      <SelectItem value="Image">Image</SelectItem>
-                      <SelectItem value="Video">Video</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                
-                <div className="col-span-3 space-y-2">
-                  <Label className="text-[10px] font-bold text-neutral-500 uppercase">Source Path or URL</Label>
+              
+              {!part.media_a.source ? (
+                /* Empty state: Upload or Download */
+                <div className="flex flex-col gap-3 p-4 border border-dashed border-neutral-200 rounded-xl bg-neutral-50 text-center">
+                  <span className="text-xs font-semibold text-neutral-500">Upload from local computer</span>
+                  <div>
+                    <input 
+                      type="file" 
+                      accept="image/*,video/*" 
+                      className="hidden" 
+                      id="upload-media-a" 
+                      onChange={(e) => handleUpload('media_a', e.target.files)} 
+                    />
+                    <label 
+                      htmlFor="upload-media-a" 
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold rounded-lg cursor-pointer transition-colors shadow-sm"
+                    >
+                      {uploadingA ? <Loader2 size={12} className="animate-spin" /> : <UploadCloud size={14} />}
+                      Choose File
+                    </label>
+                  </div>
+                  
+                  <span className="text-[10px] text-neutral-400 font-bold uppercase tracking-wider">OR</span>
+                  
+                  <span className="text-xs font-semibold text-neutral-500">Download from URL</span>
                   <div className="flex gap-2">
                     <Input 
-                      value={part.media_a.source}
-                      onChange={(e) => handleMediaChange('media_a', 'source', e.target.value)}
-                      placeholder="Image/Video path or URL" 
-                      className="bg-neutral-50 border-neutral-200 text-neutral-800 placeholder:text-neutral-400 rounded-lg flex-1 text-xs"
+                      value={urlInputA}
+                      onChange={(e) => setUrlInputA(e.target.value)}
+                      placeholder="https://example.com/asset.jpg" 
+                      className="bg-white border-neutral-200 text-neutral-800 placeholder:text-neutral-400 rounded-lg flex-1 text-xs"
                     />
-                    {isUrlA && (
-                      <Button 
-                        onClick={() => handleDownload('media_a')} 
-                        disabled={downloadingA}
-                        variant="outline" 
-                        className="border-neutral-200 hover:bg-neutral-50 text-neutral-700 font-medium rounded-lg text-xs"
-                      >
-                        {downloadingA ? <Loader2 size={12} className="animate-spin" /> : 'Fetch'}
-                      </Button>
-                    )}
+                    <Button 
+                      onClick={() => handleDownload('media_a', urlInputA)} 
+                      disabled={downloadingA}
+                      variant="outline" 
+                      className="border-neutral-200 hover:bg-neutral-50 text-neutral-750 font-bold rounded-lg text-xs shrink-0"
+                    >
+                      {downloadingA ? <Loader2 size={12} className="animate-spin" /> : 'Fetch'}
+                    </Button>
                   </div>
                 </div>
-              </div>
+              ) : (
+                /* Populated state */
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between p-3 border border-neutral-200 rounded-xl bg-neutral-50">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-12 h-12 rounded-lg bg-neutral-200 flex items-center justify-center overflow-hidden shrink-0">
+                        {part.media_a.type === 'Image' ? (
+                          <img src={`http://localhost:8000/api/v1/media/file?path=${encodeURIComponent(part.media_a.source)}`} className="w-full h-full object-cover" />
+                        ) : (
+                          <Video size={18} className="text-neutral-500" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-neutral-800 truncate">{part.media_a.source.split(/[/\\]/).pop()}</p>
+                        <p className="text-[10px] text-neutral-450 font-semibold uppercase tracking-wide">
+                          {part.media_a.type} {part.media_a.duration ? `• ${part.media_a.duration.toFixed(1)}s` : ''}
+                        </p>
+                      </div>
+                    </div>
+                    <Button 
+                      onClick={() => updatePart(part.id, { media_a: { type: 'Image', source: '' } })} 
+                      variant="ghost" 
+                      className="text-xs text-red-500 hover:text-red-650 hover:bg-red-50 px-2.5 py-1.5 h-8 rounded-lg font-bold"
+                    >
+                      Remove
+                    </Button>
+                  </div>
 
-              {/* Video Trim Controls A */}
-              {part.media_a.type === 'Video' && (
-                <div className="grid grid-cols-2 gap-4 pt-2">
-                  <div className="space-y-1.5">
-                    <Label className="text-[10px] font-bold text-neutral-500 uppercase">Trim Start (seconds)</Label>
-                    <Input 
-                      type="number" 
-                      min={0}
-                      step={0.1}
-                      value={part.media_a.trim_start || 0}
-                      onChange={(e) => handleMediaChange('media_a', 'trim_start', parseFloat(e.target.value) || 0)}
-                      className="bg-neutral-50 border-neutral-200 text-neutral-850 rounded-lg text-xs"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-[10px] font-bold text-neutral-500 uppercase">Trim End (seconds)</Label>
-                    <Input 
-                      type="number" 
-                      min={0}
-                      step={0.1}
-                      value={part.media_a.trim_end || ''}
-                      placeholder="End Time"
-                      onChange={(e) => handleMediaChange('media_a', 'trim_end', parseFloat(e.target.value) || undefined)}
-                      className="bg-neutral-50 border-neutral-200 text-neutral-850 rounded-lg text-xs"
-                    />
-                  </div>
+                  {/* Video Trim Controls A */}
+                  {part.media_a.type === 'Video' && (
+                    <div className="grid grid-cols-2 gap-4 pt-2">
+                      <div className="space-y-1.5">
+                        <Label className="text-[10px] font-bold text-neutral-500 uppercase">Trim Start (seconds)</Label>
+                        <Input 
+                          type="number" 
+                          min={0}
+                          step={0.1}
+                          value={part.media_a.trim_start || 0}
+                          onChange={(e) => handleMediaChange('media_a', 'trim_start', parseFloat(e.target.value) || 0)}
+                          className="bg-neutral-50 border-neutral-200 text-neutral-850 rounded-lg text-xs"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-[10px] font-bold text-neutral-500 uppercase">Trim End (seconds)</Label>
+                        <Input 
+                          type="number" 
+                          min={0}
+                          step={0.1}
+                          value={part.media_a.trim_end || ''}
+                          placeholder={part.media_a.duration ? `${part.media_a.duration.toFixed(1)}s` : 'End Time'}
+                          onChange={(e) => handleMediaChange('media_a', 'trim_end', parseFloat(e.target.value) || undefined)}
+                          className="bg-neutral-50 border-neutral-200 text-neutral-850 rounded-lg text-xs"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -198,72 +270,104 @@ export function PartEditorForm({ partId, onBack }: PartEditorFormProps) {
             {part.layout !== 'Single' && part.media_b && (
               <div className="pt-4 border-t border-neutral-100 space-y-4">
                 <h4 className="text-xs font-bold text-neutral-400 uppercase tracking-wider">Media B (Secondary)</h4>
-                <div className="grid grid-cols-4 gap-3">
-                  <div className="col-span-1 space-y-2">
-                    <Label className="text-[10px] font-bold text-neutral-500 uppercase">Type</Label>
-                    <Select 
-                      value={part.media_b.type} 
-                      onValueChange={(v) => handleMediaChange('media_b', 'type', v as MediaType)}
-                    >
-                      <SelectTrigger className="bg-neutral-50 border-neutral-200 text-neutral-800 rounded-lg text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent className="bg-white border-neutral-200 text-neutral-800">
-                        <SelectItem value="Image">Image</SelectItem>
-                        <SelectItem value="Video">Video</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  
-                  <div className="col-span-3 space-y-2">
-                    <Label className="text-[10px] font-bold text-neutral-500 uppercase">Source Path or URL</Label>
+                
+                {!part.media_b.source ? (
+                  /* Empty state: Upload or Download */
+                  <div className="flex flex-col gap-3 p-4 border border-dashed border-neutral-200 rounded-xl bg-neutral-50 text-center">
+                    <span className="text-xs font-semibold text-neutral-500">Upload from local computer</span>
+                    <div>
+                      <input 
+                        type="file" 
+                        accept="image/*,video/*" 
+                        className="hidden" 
+                        id="upload-media-b" 
+                        onChange={(e) => handleUpload('media_b', e.target.files)} 
+                      />
+                      <label 
+                        htmlFor="upload-media-b" 
+                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2 border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold rounded-lg cursor-pointer transition-colors shadow-sm"
+                      >
+                        {uploadingB ? <Loader2 size={12} className="animate-spin" /> : <UploadCloud size={14} />}
+                        Choose File
+                      </label>
+                    </div>
+                    
+                    <span className="text-[10px] text-neutral-400 font-bold uppercase tracking-wider">OR</span>
+                    
+                    <span className="text-xs font-semibold text-neutral-500">Download from URL</span>
                     <div className="flex gap-2">
                       <Input 
-                        value={part.media_b.source}
-                        onChange={(e) => handleMediaChange('media_b', 'source', e.target.value)}
-                        placeholder="Image/Video path or URL" 
-                        className="bg-neutral-50 border-neutral-200 text-neutral-800 placeholder:text-neutral-400 rounded-lg flex-1 text-xs"
+                        value={urlInputB}
+                        onChange={(e) => setUrlInputB(e.target.value)}
+                        placeholder="https://example.com/asset.jpg" 
+                        className="bg-white border-neutral-200 text-neutral-800 placeholder:text-neutral-400 rounded-lg flex-1 text-xs"
                       />
-                      {isUrlB && (
-                        <Button 
-                          onClick={() => handleDownload('media_b')} 
-                          disabled={downloadingB}
-                          variant="outline" 
-                          className="border-neutral-200 hover:bg-neutral-50 text-neutral-700 font-medium rounded-lg text-xs"
-                        >
-                          {downloadingB ? <Loader2 size={12} className="animate-spin" /> : 'Fetch'}
-                        </Button>
-                      )}
+                      <Button 
+                        onClick={() => handleDownload('media_b', urlInputB)} 
+                        disabled={downloadingB}
+                        variant="outline" 
+                        className="border-neutral-200 hover:bg-neutral-50 text-neutral-750 font-bold rounded-lg text-xs shrink-0"
+                      >
+                        {downloadingB ? <Loader2 size={12} className="animate-spin" /> : 'Fetch'}
+                      </Button>
                     </div>
                   </div>
-                </div>
+                ) : (
+                  /* Populated state */
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between p-3 border border-neutral-200 rounded-xl bg-neutral-50">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-12 h-12 rounded-lg bg-neutral-200 flex items-center justify-center overflow-hidden shrink-0">
+                          {part.media_b.type === 'Image' ? (
+                            <img src={`http://localhost:8000/api/v1/media/file?path=${encodeURIComponent(part.media_b.source)}`} className="w-full h-full object-cover" />
+                          ) : (
+                            <Video size={18} className="text-neutral-500" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-neutral-800 truncate">{part.media_b.source.split(/[/\\]/).pop()}</p>
+                          <p className="text-[10px] text-neutral-450 font-semibold uppercase tracking-wide">
+                            {part.media_b.type} {part.media_b.duration ? `• ${part.media_b.duration.toFixed(1)}s` : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <Button 
+                        onClick={() => updatePart(part.id, { media_b: { type: 'Image', source: '' } })} 
+                        variant="ghost" 
+                        className="text-xs text-red-500 hover:text-red-650 hover:bg-red-50 px-2.5 py-1.5 h-8 rounded-lg font-bold"
+                      >
+                        Remove
+                      </Button>
+                    </div>
 
-                {/* Video Trim Controls B */}
-                {part.media_b.type === 'Video' && (
-                  <div className="grid grid-cols-2 gap-4 pt-2">
-                    <div className="space-y-1.5">
-                      <Label className="text-[10px] font-bold text-neutral-500 uppercase">Trim Start (seconds)</Label>
-                      <Input 
-                        type="number" 
-                        min={0}
-                        step={0.1}
-                        value={part.media_b.trim_start || 0}
-                        onChange={(e) => handleMediaChange('media_b', 'trim_start', parseFloat(e.target.value) || 0)}
-                        className="bg-neutral-50 border-neutral-200 text-neutral-850 rounded-lg text-xs"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-[10px] font-bold text-neutral-500 uppercase">Trim End (seconds)</Label>
-                      <Input 
-                        type="number" 
-                        min={0}
-                        step={0.1}
-                        value={part.media_b.trim_end || ''}
-                        placeholder="End Time"
-                        onChange={(e) => handleMediaChange('media_b', 'trim_end', parseFloat(e.target.value) || undefined)}
-                        className="bg-neutral-50 border-neutral-200 text-neutral-850 rounded-lg text-xs"
-                      />
-                    </div>
+                    {/* Video Trim Controls B */}
+                    {part.media_b.type === 'Video' && (
+                      <div className="grid grid-cols-2 gap-4 pt-2">
+                        <div className="space-y-1.5">
+                          <Label className="text-[10px] font-bold text-neutral-500 uppercase">Trim Start (seconds)</Label>
+                          <Input 
+                            type="number" 
+                            min={0}
+                            step={0.1}
+                            value={part.media_b.trim_start || 0}
+                            onChange={(e) => handleMediaChange('media_b', 'trim_start', parseFloat(e.target.value) || 0)}
+                            className="bg-neutral-50 border-neutral-200 text-neutral-850 rounded-lg text-xs"
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label className="text-[10px] font-bold text-neutral-500 uppercase">Trim End (seconds)</Label>
+                          <Input 
+                            type="number" 
+                            min={0}
+                            step={0.1}
+                            value={part.media_b.trim_end || ''}
+                            placeholder={part.media_b.duration ? `${part.media_b.duration.toFixed(1)}s` : 'End Time'}
+                            onChange={(e) => handleMediaChange('media_b', 'trim_end', parseFloat(e.target.value) || undefined)}
+                            className="bg-neutral-50 border-neutral-200 text-neutral-850 rounded-lg text-xs"
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -307,8 +411,8 @@ export function PartEditorForm({ partId, onBack }: PartEditorFormProps) {
                     type="number" 
                     min={1} 
                     max={60}
-                    value={part.duration || 5}
-                    onChange={(e) => updatePart(part.id, { duration: parseFloat(e.target.value) || 5 })}
+                    value={part.duration || 3}
+                    onChange={(e) => updatePart(part.id, { duration: parseFloat(e.target.value) || 3 })}
                     className="bg-neutral-50 border-neutral-200 text-neutral-800 w-24 rounded-lg text-xs"
                   />
                   <span className="text-[11px] text-neutral-400 font-semibold">Duration details required since no voice script exists.</span>
@@ -348,74 +452,22 @@ export function PartEditorForm({ partId, onBack }: PartEditorFormProps) {
           </Card>
         </div>
 
-        {/* Section 4: Preview mockup player */}
+        {/* Section 4: Scene Preview */}
         <div className="space-y-4">
           <div className="flex items-center gap-2 border-b border-neutral-100 pb-2">
             <span className="flex items-center justify-center w-6 h-6 rounded-full bg-neutral-100 text-neutral-600 text-xs font-semibold">4</span>
-            <h2 className="text-sm font-semibold text-neutral-800 uppercase tracking-wider">Preview mockup</h2>
+            <h2 className="text-sm font-semibold text-neutral-800 uppercase tracking-wider">Scene Preview</h2>
           </div>
           
-          <Card className="border border-neutral-200 bg-white shadow-sm rounded-xl overflow-hidden">
-            <div className="aspect-video bg-neutral-950 flex flex-col relative">
-              {part.layout === 'Single' ? (
-                /* Single Media Preview Layout */
-                <div className="w-full h-full flex items-center justify-center relative">
-                  {part.media_a.source ? (
-                    part.media_a.type === 'Image' ? (
-                      <img 
-                        src={part.media_a.source.startsWith('http') ? part.media_a.source : `file://${part.media_a.source}`} 
-                        alt="Preview" 
-                        className="w-full h-full object-cover"
-                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                      />
-                    ) : (
-                      <div className="text-center text-neutral-400 space-y-1">
-                        <Video size={32} className="mx-auto text-neutral-500" />
-                        <p className="text-[11px] font-semibold text-neutral-400">Video source linked</p>
-                      </div>
-                    )
-                  ) : (
-                    <span className="text-[11px] text-neutral-500 font-semibold">Empty media frame</span>
-                  )}
-                </div>
-              ) : (
-                /* Dual split layout mockup rendering vertical split */
-                <div className="w-full h-full flex flex-col">
-                  {/* Top Split Panel */}
-                  <div className="flex-1 border-b border-neutral-800 flex items-center justify-center relative bg-neutral-900/60 overflow-hidden">
-                    <span className="absolute top-2 left-2 text-[9px] font-bold text-neutral-400 uppercase">
-                      {part.layout === 'Media A Top' ? 'Media A (Primary)' : 'Media B (Secondary)'}
-                    </span>
-                    {((part.layout === 'Media A Top' ? part.media_a.source : part.media_b?.source) ? (
-                      (part.layout === 'Media A Top' ? part.media_a.type : part.media_b?.type) === 'Image' ? (
-                        <img 
-                          src={part.layout === 'Media A Top' ? part.media_a.source : part.media_b?.source} 
-                          alt="Split Top" 
-                          className="w-full h-full object-cover"
-                          onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                        />
-                      ) : <span className="text-[10px] text-neutral-400 font-semibold">Video Segment</span>
-                    ) : <span className="text-[10px] text-neutral-500">No media</span>)}
-                  </div>
-                  
-                  {/* Bottom Split Panel */}
-                  <div className="flex-1 flex items-center justify-center relative bg-neutral-900/40 overflow-hidden">
-                    <span className="absolute top-2 left-2 text-[9px] font-bold text-neutral-400 uppercase">
-                      {part.layout === 'Media A Top' ? 'Media B (Secondary)' : 'Media A (Primary)'}
-                    </span>
-                    {((part.layout === 'Media A Top' ? part.media_b?.source : part.media_a.source) ? (
-                      (part.layout === 'Media A Top' ? part.media_b?.type : part.media_a.type) === 'Image' ? (
-                        <img 
-                          src={part.layout === 'Media A Top' ? part.media_b?.source : part.media_a.source} 
-                          alt="Split Bottom" 
-                          className="w-full h-full object-cover"
-                          onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                        />
-                      ) : <span className="text-[10px] text-neutral-400 font-semibold">Video Segment</span>
-                    ) : <span className="text-[10px] text-neutral-500">No media</span>)}
-                  </div>
-                </div>
-              )}
+          <Card className="border border-neutral-200 bg-black shadow-sm rounded-xl overflow-hidden relative">
+            <div className="aspect-video bg-neutral-950 flex flex-col items-center justify-center relative overflow-hidden">
+              <video 
+                key={getPreviewUrl(part)}
+                src={getPreviewUrl(part)} 
+                controls 
+                preload="metadata"
+                className="w-full h-full object-contain"
+              />
             </div>
           </Card>
         </div>

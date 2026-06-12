@@ -81,7 +81,7 @@ export const ProjectAPI = {
   /**
    * Download media from URL to project workspace.
    */
-  downloadMedia: async (projectId: string, url: string): Promise<Media> => {
+  downloadMedia: async (projectId: string, url: string): Promise<Media & { duration?: number }> => {
     const response = await fetch(`${API_BASE_URL}/media/download`, {
       method: 'POST',
       headers: {
@@ -91,6 +91,24 @@ export const ProjectAPI = {
     });
     if (!response.ok) {
       throw new Error(`Failed to download media: ${response.statusText}`);
+    }
+    return response.json();
+  },
+
+  /**
+   * Upload media file to project workspace.
+   */
+  uploadMedia: async (projectId: string, file: File): Promise<Media & { duration?: number }> => {
+    const formData = new FormData();
+    formData.append('project_id', projectId);
+    formData.append('file', file);
+    
+    const response = await fetch(`${API_BASE_URL}/media/upload`, {
+      method: 'POST',
+      body: formData,
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to upload media: ${response.statusText}`);
     }
     return response.json();
   }

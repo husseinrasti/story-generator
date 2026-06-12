@@ -53,6 +53,7 @@ class Media(BaseModel):
     source: str
     trim_start: Optional[float] = None
     trim_end: Optional[float] = None
+    duration: Optional[float] = None
 
 class Part(BaseModel):
     id: str

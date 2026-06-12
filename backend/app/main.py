@@ -1,4 +1,4 @@
-from fastapi import FastAPI, BackgroundTasks, HTTPException, Query
+from fastapi import FastAPI, BackgroundTasks, HTTPException, Query, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
@@ -122,12 +122,187 @@ def download_media(req: MediaDownloadRequest):
         downloaded_file = MediaHandler.download_media(req.url, project_media_dir)
         media_type = MediaHandler.determine_media_type(downloaded_file)
         
-        # Return path relative to the root/media or absolute, let's return absolute path as source
+        # Determine duration if it's a video
+        duration = None
+        if media_type.value == "Video":
+            try:
+                from app.services.media.ffprobe_utils import FFprobeUtils
+                duration = FFprobeUtils.get_duration(downloaded_file)
+            except Exception:
+                pass
+        
         return {
             "source": str(downloaded_file),
-            "type": media_type.value
+            "type": media_type.value,
+            "duration": duration
         }
     except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/v1/media/upload")
+async def upload_media(
+    project_id: str = Form(...),
+    file: UploadFile = File(...)
+):
+    try:
+        project_dir = StorageManager.init_project_structure(project_id)
+        project_media_dir = project_dir / "media"
+        
+        # Save file locally
+        file_path = project_media_dir / file.filename
+        with open(file_path, "wb") as f:
+            f.write(await file.read())
+            
+        # Determine media type automatically
+        media_type = MediaHandler.determine_media_type(file_path)
+        
+        # Extract duration if it's a video
+        duration = None
+        if media_type.value == "Video":
+            try:
+                from app.services.media.ffprobe_utils import FFprobeUtils
+                duration = FFprobeUtils.get_duration(file_path)
+            except Exception:
+                pass
+                
+        return {
+            "source": str(file_path),
+            "type": media_type.value,
+            "duration": duration
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/v1/media/file")
+def get_media_file(path: str = Query(...)):
+    p = Path(path)
+    if not p.exists() or not p.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+        
+    import mimetypes
+    mime, _ = mimetypes.guess_type(str(p))
+    if not mime:
+        mime = "application/octet-stream"
+        
+    return FileResponse(p, media_type=mime)
+
+import hashlib
+def get_part_preview_hash(project, part) -> str:
+    hasher = hashlib.md5()
+    hasher.update(project.ratio.value.encode('utf-8'))
+    hasher.update(project.subtitle_style.value.encode('utf-8'))
+    
+    if project.audio_settings.bg_music:
+        hasher.update(project.audio_settings.bg_music.path.encode('utf-8'))
+        hasher.update(str(project.audio_settings.bg_music.volume).encode('utf-8'))
+        
+    hasher.update(project.audio_settings.voice_preset.value.encode('utf-8'))
+    hasher.update(str(project.audio_settings.speed).encode('utf-8'))
+    
+    hasher.update(part.layout.value.encode('utf-8'))
+    hasher.update((part.narration_text or "").encode('utf-8'))
+    hasher.update(part.motion_effect.value.encode('utf-8'))
+    hasher.update(str(part.duration or "").encode('utf-8'))
+    
+    hasher.update(part.media_a.type.value.encode('utf-8'))
+    hasher.update(part.media_a.source.encode('utf-8'))
+    hasher.update(str(part.media_a.trim_start or "").encode('utf-8'))
+    hasher.update(str(part.media_a.trim_end or "").encode('utf-8'))
+    
+    if part.media_b:
+        hasher.update(part.media_b.type.value.encode('utf-8'))
+        hasher.update(part.media_b.source.encode('utf-8'))
+        hasher.update(str(part.media_b.trim_start or "").encode('utf-8'))
+        hasher.update(str(part.media_b.trim_end or "").encode('utf-8'))
+        
+    return hasher.hexdigest()
+
+@app.get("/api/v1/projects/{project_id}/parts/{part_id}/preview")
+def get_part_preview(project_id: str, part_id: str):
+    project = StorageManager.load_project(project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+        
+    part = next((p for p in project.parts if p.id == part_id), None)
+    if not part:
+        raise HTTPException(status_code=404, detail="Part not found")
+        
+    project_dir = StorageManager._get_project_dir(project.id)
+    StorageManager.init_project_structure(project.id)
+    
+    preview_hash = get_part_preview_hash(project, part)
+    preview_out = project_dir / "cache" / f"preview_{part.id}_{preview_hash}.mp4"
+    
+    if preview_out.exists():
+        return FileResponse(preview_out, media_type="video/mp4")
+        
+    try:
+        # Generate TTS audio if narration text exists
+        narration_path = None
+        if part.narration_text and part.narration_text.strip():
+            n_filename = project_dir / "audio" / f"part_{part.id}.wav"
+            from app.providers.tts.kokoro_provider import KokoroTTSProvider
+            narration_path = KokoroTTSProvider.generate_audio(
+                text=part.narration_text,
+                preset=project.audio_settings.voice_preset,
+                speed=project.audio_settings.speed,
+                output_path=n_filename
+            )
+            
+            # Generate subtitles
+            from app.providers.subtitle.whisper_provider import WhisperProvider
+            WhisperProvider.generate_subtitles(narration_path, project_dir / "subtitles")
+            
+        # Calculate Part Duration
+        from app.services.rendering.duration_calculator import DurationCalculator
+        part_duration = DurationCalculator.calculate_part_duration(part, project_dir, narration_path)
+        
+        # Process Media (Generate video segment)
+        from app.services.rendering.ffmpeg_pipeline import FFmpegPipeline
+        temp_video = project_dir / "cache" / f"preview_temp_{part.id}.mp4"
+        
+        FFmpegPipeline.process_media(
+            part=part,
+            project_dir=project_dir,
+            output_path=temp_video,
+            target_ratio=project.ratio,
+            duration=part_duration
+        )
+        
+        # Generate subtitles ASS if style is not None
+        from app.services.rendering.engine import generate_ass_file
+        ass_path = project_dir / "cache" / f"preview_temp_{part.id}.ass"
+        has_subs = generate_ass_file(project, project_dir / "subtitles", ass_path, {part.id: 0.0})
+        
+        # Mix Audio & burn subtitles
+        bg_music_path = None
+        if project.audio_settings.bg_music and project.audio_settings.bg_music.path:
+            p = Path(project.audio_settings.bg_music.path)
+            if p.exists() and p.is_file():
+                bg_music_path = p
+            else:
+                p2 = project_dir / "media" / p.name
+                if p2.exists() and p2.is_file():
+                    bg_music_path = p2
+                    
+        narration_paths = [(0.0, narration_path)] if narration_path else []
+        
+        FFmpegPipeline.mix_audio(
+            video_path=temp_video,
+            bg_music_path=bg_music_path,
+            narration_paths=narration_paths,
+            output_path=preview_out,
+            ass_subtitle_path=ass_path if has_subs else None
+        )
+        
+        # Clean up temp files
+        temp_video.unlink(missing_ok=True)
+        ass_path.unlink(missing_ok=True)
+        
+        return FileResponse(preview_out, media_type="video/mp4")
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
 # --- Render Routes ---

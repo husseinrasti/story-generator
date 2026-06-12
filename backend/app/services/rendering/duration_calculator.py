@@ -9,30 +9,45 @@ class DurationCalculator:
         """
         Calculates the final duration of a Part based on PRD Rules 1, 2, and 3.
         """
+        def get_media_path(source: str) -> Path:
+            p = Path(source)
+            if p.exists() and p.is_file():
+                return p
+            p2 = project_dir / "media" / p.name
+            if p2.exists() and p2.is_file():
+                return p2
+            return p
+
         # Rule 1 — Narration Exists
-        if part.narration_text and narration_audio_path and narration_audio_path.exists():
-            return FFprobeUtils.get_duration(narration_audio_path)
+        if part.narration_text and part.narration_text.strip():
+            if narration_audio_path and narration_audio_path.exists():
+                return FFprobeUtils.get_duration(narration_audio_path)
+            # Rough fallback estimate if audio not built yet (140 words per min = ~0.43s per word)
+            words = part.narration_text.strip().split()
+            return max(1.5, len(words) * 0.45)
             
         # Rule 2 — No Narration + Video Exists
-        # Check if media_a or media_b is a video
         videos = []
-        if part.media_a.type == MediaType.VIDEO:
+        if part.media_a.type == MediaType.VIDEO and part.media_a.source:
             videos.append(part.media_a)
-        if part.media_b and part.media_b.type == MediaType.VIDEO:
+        if part.layout != "Single" and part.media_b and part.media_b.type == MediaType.VIDEO and part.media_b.source:
             videos.append(part.media_b)
             
         if videos:
-            # For simplicity, if there are multiple videos and no narration, 
-            # we take the max duration among the trimmed videos.
             max_duration = 0.0
             for vid in videos:
-                vid_path = project_dir / "media" / Path(vid.source).name
+                vid_path = get_media_path(vid.source)
                 if vid_path.exists():
-                    if vid.trim_start is not None and vid.trim_end is not None:
-                        duration = vid.trim_end - vid.trim_start
-                    else:
-                        duration = FFprobeUtils.get_duration(vid_path)
-                    max_duration = max(max_duration, duration)
+                    try:
+                        orig_dur = FFprobeUtils.get_duration(vid_path)
+                        trim_start = vid.trim_start or 0.0
+                        trim_end = vid.trim_end if vid.trim_end is not None else orig_dur
+                        duration = trim_end - trim_start
+                        if duration <= 0:
+                            duration = orig_dur - trim_start
+                        max_duration = max(max_duration, duration)
+                    except Exception:
+                        pass
             if max_duration > 0:
                 return max_duration
 

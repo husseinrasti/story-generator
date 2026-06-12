@@ -37,7 +37,7 @@ export function ExportStep({ onBack }: ExportStepProps) {
       const words = part.narration_text.split(/\s+/).filter(Boolean).length;
       return acc + Math.max(words / 2.5, 3.0);
     }
-    return acc + (part.duration || 5);
+    return acc + (part.duration || 3);
   }, 0) || 0;
 
   // Poll rendering job progress
