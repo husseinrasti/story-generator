@@ -1,30 +1,41 @@
-# Story Generator
+# Story Generator (Offline-First Video Pipeline)
 
-A desktop application for creating short-form videos from images, videos, narration text, subtitles, and background music. The entire workflow runs locally.
+A desktop application for creating short-form videos from images, videos, narration text, subtitles, and background music. The entire workflow runs locally, utilizing FFmpeg for rendering and local AI tools for speech processing.
 
-## Project Structure
+## Architecture
+This is a monorepo application containing:
+- **Backend**: FastAPI, Python 3, FFmpeg, yt-dlp, Whisper, Kokoro.
+- **Frontend**: React, TypeScript, Tauri, TailwindCSS, Shadcn UI, Zustand.
 
-This is a monorepo containing:
-- `frontend/`: React + Tauri + TypeScript application (User Interface)
-- `backend/`: Python FastAPI (Media processing, rendering pipeline)
-- `shared/`: Shared schemas, contracts, and types
-- `tools/`: Wrapped external dependencies (FFmpeg, Whisper, Kokoro)
-- `sample-projects/`: Example outputs and test cases
+## Getting Started
 
-## Setup
+### 1. Prerequisites
+Ensure you have the following installed on your machine:
+- Node.js & npm (for the frontend)
+- Python 3.10+ (for the backend)
+- FFmpeg (must be installed and available in your system PATH)
 
-### Frontend
+### 2. Setup
+Run the following setup steps once:
 ```bash
+# Setup Backend
+cd backend
+python -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+cd ..
+
+# Setup Frontend
 cd frontend
 npm install
-npm run tauri dev
+cd ..
 ```
 
-### Backend
-```bash
-cd backend
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload
-```
+### 3. Running the Application
+We have provided convenient bash scripts in the root directory:
+
+- To start everything together: `./start_all.sh`
+- To start just the backend: `./start_backend.sh`
+- To start just the frontend: `./start_frontend.sh`
+
+Once started, open `http://localhost:5173` in your browser.
