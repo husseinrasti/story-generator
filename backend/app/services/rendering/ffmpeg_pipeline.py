@@ -184,5 +184,10 @@ class FFmpegPipeline:
                 shutil.copy2(video_path, output_path)
                 return output_path
             
-        out.run(overwrite_output=True, quiet=True)
+        try:
+            out.run(overwrite_output=True, quiet=False)
+        except ffmpeg.Error as e:
+            print("FFMPEG ERROR STDERR:")
+            print(e.stderr.decode('utf-8') if e.stderr else "No stderr")
+            raise e
         return output_path

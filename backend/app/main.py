@@ -9,6 +9,11 @@ import time
 from pathlib import Path
 from typing import List, Optional
 
+# Prepend ffmpeg-full to PATH if installed (to support libass / subtitles filter)
+ffmpeg_full_path = "/opt/homebrew/opt/ffmpeg-full/bin"
+if os.path.exists(ffmpeg_full_path):
+    os.environ["PATH"] = ffmpeg_full_path + os.path.pathsep + os.environ["PATH"]
+
 from app.models.project import Project
 from app.services.storage.manager import StorageManager
 from app.services.media.handler import MediaHandler
