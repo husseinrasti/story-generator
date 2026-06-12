@@ -4,7 +4,7 @@ export type SubtitleStyle = "Documentary" | "Viral" | "News" | "Minimal" | "Podc
 
 export type VoicePreset = "Documentary" | "News" | "Storytelling" | "Dramatic" | "Casual";
 
-export type MediaType = "Image" | "Video";
+export type MediaType = "Image" | "Video" | "Audio";
 
 export type LayoutType = "Single" | "Media A Top" | "Media B Top";
 

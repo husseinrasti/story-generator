@@ -122,9 +122,9 @@ def download_media(req: MediaDownloadRequest):
         downloaded_file = MediaHandler.download_media(req.url, project_media_dir)
         media_type = MediaHandler.determine_media_type(downloaded_file)
         
-        # Determine duration if it's a video
+        # Determine duration if it's a video or audio file
         duration = None
-        if media_type.value == "Video":
+        if media_type.value in ["Video", "Audio"]:
             try:
                 from app.services.media.ffprobe_utils import FFprobeUtils
                 duration = FFprobeUtils.get_duration(downloaded_file)
@@ -156,9 +156,9 @@ async def upload_media(
         # Determine media type automatically
         media_type = MediaHandler.determine_media_type(file_path)
         
-        # Extract duration if it's a video
+        # Extract duration if it's a video or audio file
         duration = None
-        if media_type.value == "Video":
+        if media_type.value in ["Video", "Audio"]:
             try:
                 from app.services.media.ffprobe_utils import FFprobeUtils
                 duration = FFprobeUtils.get_duration(file_path)

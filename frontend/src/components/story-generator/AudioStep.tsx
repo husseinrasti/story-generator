@@ -1,13 +1,15 @@
 'use client';
 
+import { useState } from 'react';
 import { useProjectStore } from '@/store/projectStore';
+import { ProjectAPI } from '@/services/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ArrowLeft, ArrowRight, Music, Mic, Play, Volume2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Music, Mic, Play, Volume2, Loader2, UploadCloud } from 'lucide-react';
 import { VoicePreset } from '../../../../shared/types';
 
 interface AudioStepProps {
@@ -19,8 +21,61 @@ export function AudioStep({ onBack, onContinue }: AudioStepProps) {
   const project = useProjectStore(state => state.project);
   const updateAudioSettings = useProjectStore(state => state.updateAudioSettings);
 
+  const [uploading, setUploading] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [urlInput, setUrlInput] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
   if (!project) return null;
   const audio = project.audio_settings;
+
+  const handleUpload = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const file = files[0];
+    
+    setUploading(true);
+    setError(null);
+    try {
+      const res = await ProjectAPI.uploadMedia(project.id, file);
+      updateAudioSettings({
+        bg_music: {
+          path: res.source,
+          volume: audio.bg_music?.volume ?? 0.5
+        }
+      });
+    } catch (err: any) {
+      console.error(err);
+      setError(err.message || 'Failed to upload audio file');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleDownload = async () => {
+    if (!urlInput || !urlInput.trim().startsWith('http')) return;
+    
+    setDownloading(true);
+    setError(null);
+    try {
+      const res = await ProjectAPI.downloadMedia(project.id, urlInput.trim());
+      updateAudioSettings({
+        bg_music: {
+          path: res.source,
+          volume: audio.bg_music?.volume ?? 0.5
+        }
+      });
+      setUrlInput('');
+    } catch (err: any) {
+      console.error(err);
+      setError(err.message || 'Failed to download audio file');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const handleRemove = () => {
+    updateAudioSettings({ bg_music: undefined });
+  };
 
   return (
     <div className="max-w-xl mx-auto py-10 px-4 w-full animate-in fade-in duration-300">
@@ -96,39 +151,93 @@ export function AudioStep({ onBack, onContinue }: AudioStepProps) {
           </div>
 
           <div className="space-y-4">
-            <div className="space-y-2">
-              <Label className="text-xs font-semibold text-neutral-500 uppercase tracking-wider">Soundtrack Path or URL</Label>
-              <Input 
-                placeholder="Paste MP3/WAV file path or URL" 
-                value={audio.bg_music?.path || ''}
-                onChange={(e) => updateAudioSettings({ 
-                  bg_music: { path: e.target.value, volume: audio.bg_music?.volume ?? 0.5 } 
-                })}
-                className="bg-neutral-50 border-neutral-200 text-neutral-850 placeholder:text-neutral-400 rounded-lg text-xs"
-              />
-            </div>
-
-            {audio.bg_music?.path && (
-              <div className="space-y-2 pt-2">
-                <div className="flex justify-between items-center mb-1">
-                  <Label className="text-xs font-semibold text-neutral-500 uppercase tracking-wider flex items-center gap-1">
-                    <Volume2 size={12} className="text-neutral-400" /> Soundtrack Volume
-                  </Label>
-                  <span className="text-xs text-neutral-600 font-semibold">{Math.round((audio.bg_music?.volume ?? 0.5) * 100)}%</span>
+            {!audio.bg_music?.path ? (
+              /* Empty state: Upload or Download */
+              <div className="flex flex-col gap-3 p-4 border border-dashed border-neutral-200 rounded-xl bg-neutral-50 text-center">
+                <span className="text-xs font-semibold text-neutral-500">Upload from local computer</span>
+                <div>
+                  <input 
+                    type="file" 
+                    accept="audio/*" 
+                    className="hidden" 
+                    id="upload-bg-music" 
+                    onChange={(e) => handleUpload(e.target.files)} 
+                  />
+                  <label 
+                    htmlFor="upload-bg-music" 
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold rounded-lg cursor-pointer transition-colors shadow-sm"
+                  >
+                    {uploading ? <Loader2 size={12} className="animate-spin" /> : <UploadCloud size={14} />}
+                    Choose Audio File
+                  </label>
                 </div>
-                <Slider 
-                  value={[audio.bg_music?.volume ?? 0.5]} 
-                  min={0.0} 
-                  max={1.0} 
-                  step={0.05}
-                  onValueChange={(vals) => {
-                    const val = Array.isArray(vals) ? vals[0] : vals;
-                    updateAudioSettings({ 
-                      bg_music: { ...audio.bg_music!, volume: val } 
-                    });
-                  }}
-                  className="py-1 cursor-pointer"
-                />
+                
+                <span className="text-[10px] text-neutral-400 font-bold uppercase tracking-wider">OR</span>
+                
+                <span className="text-xs font-semibold text-neutral-500">Download from URL</span>
+                <div className="flex gap-2">
+                  <Input 
+                    value={urlInput}
+                    onChange={(e) => setUrlInput(e.target.value)}
+                    placeholder="https://example.com/soundtrack.mp3" 
+                    className="bg-white border-neutral-200 text-neutral-800 placeholder:text-neutral-400 rounded-lg flex-1 text-xs"
+                  />
+                  <Button 
+                    onClick={handleDownload} 
+                    disabled={downloading}
+                    variant="outline" 
+                    className="border-neutral-200 hover:bg-neutral-50 text-neutral-750 font-bold rounded-lg text-xs shrink-0"
+                  >
+                    {downloading ? <Loader2 size={12} className="animate-spin" /> : 'Fetch'}
+                  </Button>
+                </div>
+                {error && <p className="text-[11px] text-red-500 font-medium mt-1">{error}</p>}
+              </div>
+            ) : (
+              /* Populated state */
+              <div className="space-y-4">
+                <div className="flex items-center justify-between p-3 border border-neutral-200 rounded-xl bg-neutral-50">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-lg bg-neutral-200 flex items-center justify-center shrink-0">
+                      <Music size={18} className="text-neutral-500" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-neutral-850 truncate">{audio.bg_music.path.split(/[/\\]/).pop()}</p>
+                      <p className="text-[10px] text-neutral-450 font-semibold uppercase tracking-wide">
+                        Background Music
+                      </p>
+                    </div>
+                  </div>
+                  <Button 
+                    onClick={handleRemove} 
+                    variant="ghost" 
+                    className="text-xs text-red-500 hover:text-red-650 hover:bg-red-50 px-2.5 py-1.5 h-8 rounded-lg font-bold"
+                  >
+                    Remove
+                  </Button>
+                </div>
+
+                <div className="space-y-2 pt-2">
+                  <div className="flex justify-between items-center mb-1">
+                    <Label className="text-xs font-semibold text-neutral-500 uppercase tracking-wider flex items-center gap-1">
+                      <Volume2 size={12} className="text-neutral-400" /> Soundtrack Volume
+                    </Label>
+                    <span className="text-xs text-neutral-600 font-semibold">{Math.round((audio.bg_music?.volume ?? 0.5) * 100)}%</span>
+                  </div>
+                  <Slider 
+                    value={[audio.bg_music?.volume ?? 0.5]} 
+                    min={0.0} 
+                    max={1.0} 
+                    step={0.05}
+                    onValueChange={(vals) => {
+                      const val = Array.isArray(vals) ? vals[0] : vals;
+                      updateAudioSettings({ 
+                        bg_music: { ...audio.bg_music!, volume: val } 
+                      });
+                    }}
+                    className="py-1 cursor-pointer"
+                  />
+                </div>
               </div>
             )}
           </div>

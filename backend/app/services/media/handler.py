@@ -27,6 +27,8 @@ class MediaHandler:
                 return MediaType.IMAGE
             if mime.startswith("video/"):
                 return MediaType.VIDEO
+            if mime.startswith("audio/"):
+                return MediaType.AUDIO
                 
         # 2. Run ffprobe to check streams and codec types
         try:
@@ -58,6 +60,8 @@ class MediaHandler:
                         except Exception:
                             return MediaType.IMAGE
                 return MediaType.VIDEO
+            elif audio_streams:
+                return MediaType.AUDIO
         except Exception:
             pass
             
@@ -67,6 +71,8 @@ class MediaHandler:
             return MediaType.IMAGE
         if ext in [".mp4", ".mov", ".avi", ".webm", ".mkv", ".m4v"]:
             return MediaType.VIDEO
+        if ext in [".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".wma"]:
+            return MediaType.AUDIO
             
         raise ValueError(f"Could not determine media type for file: {file_path}")
 

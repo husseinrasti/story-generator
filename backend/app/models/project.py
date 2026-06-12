@@ -25,6 +25,7 @@ class VoicePreset(str, Enum):
 class MediaType(str, Enum):
     IMAGE = "Image"
     VIDEO = "Video"
+    AUDIO = "Audio"
 
 class LayoutType(str, Enum):
     SINGLE = "Single"

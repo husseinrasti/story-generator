@@ -1,5 +1,6 @@
 import os
 import subprocess
+import wave
 from pathlib import Path
 from app.models.project import VoicePreset
 
@@ -41,8 +42,25 @@ class KokoroTTSProvider:
             
         print(f"Mock: Generating TTS for '{text[:20]}...' using voice {voice_id} at {speed}x speed.")
         
-        # In production, remove this mock file creation
-        with open(output_path, "wb") as f:
-            f.write(b"Mock audio data")
+        # In production, remove this mock file creation and use real Kokoro TTS
+        # Write a minimal valid WAV file so ffprobe/ffmpeg can parse its duration successfully
+        try:
+            # Estimate speech duration: ~150 words per minute -> 2.5 words per second
+            words_count = len(text.split()) if text else 1
+            duration = max(1.0, words_count / (2.5 * (speed if speed > 0 else 1.0)))
+            
+            with wave.open(str(output_path), "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)      # 16-bit
+                w.setframerate(24000)  # 24kHz
+                num_frames = int(24000 * duration)
+                # Write silent bytes
+                w.writeframes(b"\x00\x00" * num_frames)
+        except Exception as e:
+            # Fallback mock file just in case, but wave is native so it should succeed
+            print(f"Error generating WAV file: {e}")
+            with open(output_path, "wb") as f:
+                f.write(b"Mock audio data")
             
         return output_path
+
