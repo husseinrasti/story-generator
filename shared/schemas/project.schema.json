@@ -1,0 +1,75 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Project",
+  "type": "object",
+  "properties": {
+    "id": { "type": "string" },
+    "title": { "type": "string" },
+    "ratio": {
+      "type": "string",
+      "enum": ["9:16", "16:9", "1:1"]
+    },
+    "subtitle_style": {
+      "type": "string",
+      "enum": ["Documentary", "Viral", "News", "Minimal", "Podcast", "None"]
+    },
+    "audio_settings": {
+      "type": "object",
+      "properties": {
+        "voice_preset": {
+          "type": "string",
+          "enum": ["Documentary", "News", "Storytelling", "Dramatic", "Casual"]
+        },
+        "speed": { "type": "number", "default": 1.0 },
+        "bg_music": {
+          "type": "object",
+          "properties": {
+            "path": { "type": "string" },
+            "volume": { "type": "number", "default": 0.5 }
+          },
+          "required": ["path"]
+        }
+      },
+      "required": ["voice_preset", "speed"]
+    },
+    "parts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Part"
+      }
+    }
+  },
+  "required": ["id", "title", "ratio", "subtitle_style", "audio_settings", "parts"],
+  "definitions": {
+    "Media": {
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["Image", "Video"] },
+        "source": { "type": "string" },
+        "trim_start": { "type": "number" },
+        "trim_end": { "type": "number" }
+      },
+      "required": ["type", "source"]
+    },
+    "Part": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "order": { "type": "integer" },
+        "media_a": { "$ref": "#/definitions/Media" },
+        "media_b": { "$ref": "#/definitions/Media" },
+        "layout": {
+          "type": "string",
+          "enum": ["Single", "Media A Top", "Media B Top"]
+        },
+        "narration_text": { "type": "string" },
+        "motion_effect": {
+          "type": "string",
+          "enum": ["Auto", "None", "Zoom In", "Zoom Out", "Pan Left", "Pan Right"]
+        },
+        "duration": { "type": "number", "description": "Manual duration if no narration and images only" }
+      },
+      "required": ["id", "order", "media_a", "layout", "motion_effect"]
+    }
+  }
+}
