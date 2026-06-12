@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useProjectStore } from '@/store/projectStore';
 import { PartList } from './PartList';
 import { PartEditor } from './PartEditor';
+import { GlobalSettings } from './GlobalSettings';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Play, Save, Settings } from 'lucide-react';
@@ -9,6 +10,7 @@ import { Play, Save, Settings } from 'lucide-react';
 export function StoryBuilder() {
   const { project, initNewProject, updateTitle } = useProjectStore();
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
     if (!project) {
@@ -35,7 +37,11 @@ export function StoryBuilder() {
         </div>
         
         <div className="flex items-center gap-3">
-          <Button variant="ghost" className="text-white/60 hover:text-white hover:bg-white/10">
+          <Button 
+            variant="ghost" 
+            className="text-white/60 hover:text-white hover:bg-white/10"
+            onClick={() => setSettingsOpen(true)}
+          >
             <Settings size={18} className="mr-2" /> Global Settings
           </Button>
           <Button className="bg-indigo-600 hover:bg-indigo-500 text-white shadow-[0_0_20px_rgba(79,70,229,0.3)] transition-all">
@@ -73,6 +79,7 @@ export function StoryBuilder() {
         </div>
       </main>
 
+      <GlobalSettings open={settingsOpen} onOpenChange={setSettingsOpen} />
     </div>
   );
 }

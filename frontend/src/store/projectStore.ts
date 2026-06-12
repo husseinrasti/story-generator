@@ -17,6 +17,7 @@ interface ProjectState {
   updateTitle: (title: string) => void;
   updateRatio: (ratio: Ratio) => void;
   updateSubtitleStyle: (style: SubtitleStyle) => void;
+  updateAudioSettings: (updates: Partial<Project['audio_settings']>) => void;
   
   addPart: (part: Part) => void;
   updatePart: (partId: string, updates: Partial<Part>) => void;
@@ -78,6 +79,13 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
   updateSubtitleStyle: (style) => set((state) => ({
     project: state.project ? { ...state.project, subtitle_style: style } : null
+  })),
+
+  updateAudioSettings: (updates) => set((state) => ({
+    project: state.project ? { 
+      ...state.project, 
+      audio_settings: { ...state.project.audio_settings, ...updates } 
+    } : null
   })),
 
   addPart: (part) => set((state) => {
