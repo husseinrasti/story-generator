@@ -45,6 +45,17 @@ export const ProjectAPI = {
   },
 
   /**
+   * Get render status for polling.
+   */
+  getRenderStatus: async (jobId: string): Promise<{ status: string; progress: number; download_url?: string }> => {
+    const response = await fetch(`${API_BASE_URL}/render/status/${jobId}`);
+    if (!response.ok) {
+      throw new Error(`Failed to get render status: ${response.statusText}`);
+    }
+    return response.json();
+  },
+
+  /**
    * Download media from URL to project workspace.
    */
   downloadMedia: async (projectId: string, url: string): Promise<Media> => {

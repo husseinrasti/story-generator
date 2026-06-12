@@ -3,6 +3,7 @@ import { useProjectStore } from '@/store/projectStore';
 import { PartList } from './PartList';
 import { PartEditor } from './PartEditor';
 import { GlobalSettings } from './GlobalSettings';
+import { ExportDialog } from './ExportDialog';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Play, Save, Settings } from 'lucide-react';
@@ -11,6 +12,7 @@ export function StoryBuilder() {
   const { project, initNewProject, updateTitle } = useProjectStore();
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
 
   useEffect(() => {
     if (!project) {
@@ -44,8 +46,11 @@ export function StoryBuilder() {
           >
             <Settings size={18} className="mr-2" /> Global Settings
           </Button>
-          <Button className="bg-indigo-600 hover:bg-indigo-500 text-white shadow-[0_0_20px_rgba(79,70,229,0.3)] transition-all">
-            <Save size={16} className="mr-2" /> Save Project
+          <Button 
+            onClick={() => setExportOpen(true)}
+            className="bg-indigo-600 hover:bg-indigo-500 text-white shadow-[0_0_20px_rgba(79,70,229,0.3)] transition-all"
+          >
+            <Play size={16} className="mr-2" /> Export Video
           </Button>
         </div>
       </header>
@@ -80,6 +85,7 @@ export function StoryBuilder() {
       </main>
 
       <GlobalSettings open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />
     </div>
   );
 }
