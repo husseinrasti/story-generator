@@ -2,7 +2,7 @@ import { StoryBuilder } from './components/features/story-builder/StoryBuilder';
 
 function App() {
   return (
-    <div className="min-h-screen bg-[#09090b] font-sans">
+    <div className="min-h-screen bg-[#f9f9fb] text-neutral-900 font-sans antialiased">
       <StoryBuilder />
     </div>
   );

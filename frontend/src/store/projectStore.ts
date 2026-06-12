@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { v4 as uuidv4 } from 'uuid';
-import { Project, Part, Ratio, SubtitleStyle, VoicePreset } from '../../../shared/types';
+import { Project, Part, Ratio, SubtitleStyle } from '../../../shared/types';
 import { ProjectAPI } from '../services/api';
 
 interface ProjectState {

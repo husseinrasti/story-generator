@@ -47,12 +47,35 @@ export const ProjectAPI = {
   /**
    * Get render status for polling.
    */
-  getRenderStatus: async (jobId: string): Promise<{ status: string; progress: number; download_url?: string }> => {
+  getRenderStatus: async (jobId: string): Promise<{ status: string; progress: number; download_url?: string; error?: string }> => {
     const response = await fetch(`${API_BASE_URL}/render/status/${jobId}`);
     if (!response.ok) {
       throw new Error(`Failed to get render status: ${response.statusText}`);
     }
     return response.json();
+  },
+
+  /**
+   * Get a list of all projects.
+   */
+  listProjects: async (): Promise<Project[]> => {
+    const response = await fetch(`${API_BASE_URL}/projects`);
+    if (!response.ok) {
+      throw new Error(`Failed to fetch projects list: ${response.statusText}`);
+    }
+    return response.json();
+  },
+
+  /**
+   * Delete a project.
+   */
+  deleteProject: async (projectId: string): Promise<void> => {
+    const response = await fetch(`${API_BASE_URL}/projects/${projectId}`, {
+      method: 'DELETE',
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to delete project: ${response.statusText}`);
+    }
   },
 
   /**
